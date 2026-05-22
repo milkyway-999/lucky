@@ -23,6 +23,16 @@ HEADING_RE = re.compile(
 WHITESPACE_RE = re.compile(r"\s+")
 
 
+# 사내 OCR 엔진을 주입하기 위한 훅. (path, page_index_0based) -> page_text
+_OCR_ADAPTER: "callable | None" = None
+
+
+def set_ocr_adapter(fn) -> None:
+    """텍스트 추출이 빈 페이지에 대해 호출될 OCR 어댑터를 등록한다."""
+    global _OCR_ADAPTER
+    _OCR_ADAPTER = fn
+
+
 @dataclass
 class ExtractedDoc:
     path: Path
@@ -121,6 +131,11 @@ def extract_pdf(path: Path) -> ExtractedDoc:
 
         for i, page in enumerate(pdf.pages):
             text = page.extract_text() or ""
+            if not text.strip() and _OCR_ADAPTER is not None:
+                try:
+                    text = _OCR_ADAPTER(path, i) or ""
+                except Exception:
+                    text = ""
             per_page_texts.append(text)
             if i == 0:
                 doc.cover_text = _norm(text)

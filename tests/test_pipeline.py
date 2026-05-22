@@ -7,7 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from lucky.classifier import classify
-from lucky.extractor import ExtractedDoc
+from lucky.extractor import ExtractedDoc, extract_pdf, set_ocr_adapter
 from lucky.organizer import organize
 
 
@@ -89,3 +89,27 @@ def test_organize_dry_run_writes_no_files(tmp_path):
     assert not (tmp_path / "out").exists()
     assert len(report.clusters) == 2
     assert sum(c["file_count"] for c in report.clusters) == 4
+
+
+def test_ocr_adapter_invoked_for_empty_pages(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    pdf_path = tmp_path / "blank.pdf"
+    c = canvas.Canvas(str(pdf_path))
+    c.showPage()
+    c.save()
+
+    calls: list[tuple] = []
+
+    def fake_ocr(path, page_index):
+        calls.append((path, page_index))
+        return "사내 OCR 추출 텍스트 sample topic"
+
+    set_ocr_adapter(fake_ocr)
+    try:
+        doc = extract_pdf(pdf_path)
+    finally:
+        set_ocr_adapter(None)
+
+    assert calls, "OCR adapter should be invoked for blank pages"
+    assert "OCR" in doc.body_text or "sample" in doc.body_text
